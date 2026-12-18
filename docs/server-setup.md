@@ -1,0 +1,68 @@
+# Конфигурация виртуальной машины devops-vm
+
+## 1. Параметры машины
+- **Гипервизор:** Oracle VM VirtualBox 7.1.8 (Windows 11, `--paravirtprovider hyperv --hpet on`)
+- **Наименование ВМ:** `devops-vm`
+- **ОС:** Ubuntu Server 24.04 LTS (64-bit, без графической подсистемы)
+- **Оперативная память:** 2048 МБ
+- **Процессор:** 2 ядра (vCPU)
+- **Диск:** 25 ГБ, динамически расширяемый VDI (`D:\VirtualBoxVMs\devops-vm\devops-vm.vdi`)
+
+## 2. Сетевые интерфейсы
+| Интерфейс | Тип адаптера | IP-адрес | Назначение |
+|---|---|---|---|
+| `enp0s3` | NAT | `10.0.2.15/24` (DHCP) | Доступ ВМ в Интернет (обновления пакетов, образы Docker) и проброс SSH |
+| `enp0s8` | Host-Only (`VirtualBox Host-Only Ethernet Adapter`) | `192.168.56.101/24` (DHCP) | Прямой изолированный доступ с хоста к веб-серверу (`devops.local`, `api.devops.local`) |
+
+Локальное доменное имя узла: `devops-vm.devops.local` (`/etc/hosts`: `127.0.1.1 devops-vm.devops.local devops-vm`).
+
+## 3. Правило проброса портов
+- **Адаптер 1 (NAT), правило `ssh`:**
+  - Протокол: `TCP`
+  - Адрес хостовой системы: `127.0.0.1`
+  - Порт хостовой системы: `2222`
+  - Адрес гостевой системы: не заполняется
+  - Порт гостевой системы: `2222` (изменён с `22` после усиления SSH в ПР №5)
+
+## 4. Учётные записи
+- **`student`** (`uid=1000`): начальная учётная запись установки, входит в `sudo`. Вход по SSH запрещён директивой `AllowUsers devops`.
+- **`devops`** (`uid=1001`): рабочая административная учётная запись, входит в группы `devops`, `sudo` (и позже `docker`).
+  - Аутентификация по SSH: исключительно по открытому ключу `ed25519` (`~/.ssh/devops_vm` на хосте → `/home/devops/.ssh/authorized_keys` на ВМ).
+  - Права: `~/.ssh` — `700`, `~/.ssh/authorized_keys` — `600`.
+  - Конфигурация клиента (`~/.ssh/config`): алиас `Host devops` (`HostName 127.0.0.1`, `Port 2222`, `User devops`, `IdentityFile ~/.ssh/devops_vm`, `IdentitiesOnly yes`).
+
+## 5. Служба SSH
+- **Порт:** `2222/tcp`
+- **Режим активации:** юнит `ssh.socket` отключён (`systemctl disable --now ssh.socket`), включён `ssh.service` (`systemctl enable --now ssh.service`).
+- **Резервная копия базового файла:** `/etc/ssh/sshd_config.backup`.
+- **Файл `50-cloud-init.conf`:** строка `PasswordAuthentication yes` закомментирована, чтобы не перекрывать `99-hardening.conf`.
+- **Файл усиления защиты:** `/etc/ssh/sshd_config.d/99-hardening.conf`:
+  ```text
+  Port 2222
+  PermitRootLogin no
+  PasswordAuthentication no
+  PubkeyAuthentication yes
+  PermitEmptyPasswords no
+  MaxAuthTries 3
+  LoginGraceTime 30
+  AllowUsers devops
+  X11Forwarding no
+  ClientAliveInterval 300
+  ClientAliveCountMax 2
+  ```
+- Проверка: `sudo sshd -t` (OK), `sudo sshd -T` (подтверждены все директивы), `sudo ss -tlnp | grep sshd` (`0.0.0.0:2222` и `[::]:2222`).
+
+## 6. Правила межсетевого экрана (UFW)
+- **Состояние:** `active`, журналирование `medium` (`/var/log/ufw.log`).
+- **Политики по умолчанию:** `deny (incoming)`, `allow (outgoing)`, `disabled (routed)`.
+- **Разрешающие и ограничивающие правила:**
+  - `2222/tcp` — `LIMIT IN` (`SSH rate-limited`: блокировка при ≥6 попытках подключения за 30 секунд)
+  - `80/tcp` — `ALLOW IN` (`HTTP`)
+  - `443/tcp` — `ALLOW IN` (`HTTPS`)
+
+## 7. Снимки состояния VirtualBox
+| Снимок | Момент создания |
+|---|---|
+| `01-clean-install` | Чистая установка Ubuntu Server 24.04 LTS, обновлены пакеты (`apt upgrade`), настроены NAT + Host-Only |
+| `02-keys-configured` | Создан пользователь `devops` (`sudo`), настроена ключевая SSH-аутентификация (`ssh devops`) |
+| `03-ssh-hardened` | SSH перенесён на порт `2222`, отключён `root` и вход по паролю, обновлён проброс портов |
