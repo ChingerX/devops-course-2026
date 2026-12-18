@@ -83,3 +83,13 @@
       -subj "/CN=devops.local" -addext "subjectAltName=DNS:devops.local"
     ```
 - **Снимок состояния:** `04-nginx-https` (создан после перевода ресурса на HTTPS).
+
+## 9. Контейнеризация
+- **Способ установки и версия Docker Engine:** официальный репозиторий Docker (`download.docker.com/linux/ubuntu`), пакеты `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin`, `docker-compose-plugin`. Версия сервера: `29.10.2` (≥ 28.0).
+- **Участники группы `docker`:** `devops` (`sudo usermod -aG docker devops`).
+- **Расположение проекта на сервере:** `~/app` (`Dockerfile`, `docker-compose.yml`, `app.py`, `requirements.txt`, `.dockerignore`, `.env.example`).
+- **Файл секретов:** `~/app/.env` (создаётся только на сервере, права `600`, владелец `devops`, исключён из Git через `.gitignore` и из образа через `.dockerignore`).
+- **Публикуемые порты и адреса:** сервис `app` (`devops-app:1.0`, пользователь `app`, не `root`) опубликован строго на `127.0.0.1:5000:5000`; порт СУБД PostgreSQL (`postgres:16-alpine`, `5432`) не опубликован, доступ только внутри изолированной сети `backend` по имени `db`.
+- **Именованный том:** `app_db_data` (смонтирован в `/var/lib/postgresql/data`), сохраняет данные при `docker compose down`.
+- **Обратный прокси-сервер:** в `/etc/nginx/sites-available/devops-site` добавлен `location /app/` → `proxy_pass http://127.0.0.1:5000/;` с заголовками `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. Статический сайт `/` сохранён.
+- **Снимок состояния:** `05-docker-compose`.
