@@ -37,5 +37,13 @@ OW_FILES="$(find /var/www/devops-site -perm -o+w 2>/dev/null)"
 KEY_PERM="$(sudo stat -c '%a' /etc/ssl/private/devops.key 2>/dev/null || echo missing)"
 check "Нет файлов o+w в /var/www/devops-site и права ключа 600" "ok" "$([[ -z "$OW_FILES" && "$KEY_PERM" == "600" ]] && echo ok || echo "ow='${OW_FILES}',key=${KEY_PERM}")"
 
+echo "[5] Контейнеризация"
+check "Служба docker активна" "active" "$(systemctl is-active docker 2>/dev/null || echo inactive)"
+check "Контейнер СУБД app-db-1 в состоянии healthy" "healthy" "$(docker inspect -f '{{.State.Health.Status}}' app-db-1 2>/dev/null || echo missing)"
+EXPOSED_BAD="$(ss -tln | awk '$4 ~ /:(5000|5432)$/ && $4 !~ /^127\.0\.0\.1:/ {print $4}')"
+check "Порты 5000 и 5432 не прослушиваются вне 127.0.0.1" "ok" "$([[ -z "$EXPOSED_BAD" ]] && echo ok || echo "$EXPOSED_BAD")"
+ENV_PERM="$(stat -c '%a' /home/devops/app/.env 2>/dev/null || echo missing)"
+check "Права файла ~/app/.env равны 600" "600" "${ENV_PERM}"
+
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1
