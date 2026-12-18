@@ -28,5 +28,14 @@ check "Политика по умолчанию для входящего тра
 echo "[3] Учётные записи"
 awk -F: '$3>=1000 && $3<65534 {printf "  %s (uid=%s)\n",$1,$3}' /etc/passwd
 
+echo "[4] Веб-сервер"
+check "Служба nginx активна" "active" "$(systemctl is-active nginx 2>/dev/null || echo inactive)"
+check "Конфигурация nginx синтаксически корректна" "0" "$(sudo nginx -t >/dev/null 2>&1; echo $?)"
+CERT_DAYS_SEC="${CERT_CHECK_SEC:-2592000}"
+check "Сертификат devops.crt действителен не менее 30 дней" "0" "$(openssl x509 -in /etc/ssl/certs/devops.crt -noout -checkend "${CERT_DAYS_SEC}" >/dev/null 2>&1; echo $?)"
+OW_FILES="$(find /var/www/devops-site -perm -o+w 2>/dev/null)"
+KEY_PERM="$(sudo stat -c '%a' /etc/ssl/private/devops.key 2>/dev/null || echo missing)"
+check "Нет файлов o+w в /var/www/devops-site и права ключа 600" "ok" "$([[ -z "$OW_FILES" && "$KEY_PERM" == "600" ]] && echo ok || echo "ow='${OW_FILES}',key=${KEY_PERM}")"
+
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1

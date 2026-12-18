@@ -66,3 +66,20 @@
 | `01-clean-install` | Чистая установка Ubuntu Server 24.04 LTS, обновлены пакеты (`apt upgrade`), настроены NAT + Host-Only |
 | `02-keys-configured` | Создан пользователь `devops` (`sudo`), настроена ключевая SSH-аутентификация (`ssh devops`) |
 | `03-ssh-hardened` | SSH перенесён на порт `2222`, отключён `root` и вход по паролю, обновлён проброс портов |
+
+## 8. Веб-сервер
+- **Пакет:** `nginx` (главный процесс — `root`, рабочие процессы — `www-data`).
+- **Конфигурация ресурса:** `/etc/nginx/sites-available/devops-site`, активирован символической ссылкой `/etc/nginx/sites-enabled/devops-site`; стандартный ресурс `/etc/nginx/sites-enabled/default` отключён.
+- **Перенаправление:** HTTP (`80`) → HTTPS (`443`) с кодом `301` (`return 301 https://$host$request_uri;`).
+- **Каталог ресурса:** `/var/www/devops-site`, владелец `devops:devops`, права `755` на каталоги и `644` на файлы (доставляется скриптом `scripts/deploy.sh` через `rsync --delete --chmod=D755,F644`).
+- **Журналы:** `/var/log/nginx/devops-site.access.log`, `/var/log/nginx/devops-site.error.log`.
+- **TLS-сертификат и ключ:**
+  - Сертификат: `/etc/ssl/certs/devops.crt` (права `644`, самоподписанный с `subjectAltName=DNS:devops.local`, срок действия 365 дней).
+  - Закрытый ключ: `/etc/ssl/private/devops.key` (права `600`, владелец `root:root`).
+  - Команда формирования:
+    ```bash
+    sudo openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
+      -keyout /etc/ssl/private/devops.key -out /etc/ssl/certs/devops.crt \
+      -subj "/CN=devops.local" -addext "subjectAltName=DNS:devops.local"
+    ```
+- **Снимок состояния:** `04-nginx-https` (создан после перевода ресурса на HTTPS).
