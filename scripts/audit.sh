@@ -45,5 +45,15 @@ check "Порты 5000 и 5432 не прослушиваются вне 127.0.0.
 ENV_PERM="$(stat -c '%a' /home/devops/app/.env 2>/dev/null || echo missing)"
 check "Права файла ~/app/.env равны 600" "600" "${ENV_PERM}"
 
+echo "[6] Контрольная работа № 2"
+REDIS_CID="$(docker compose --project-directory /home/devops/kr2 ps -q redis 2>/dev/null || true)"
+check "Контейнер redis КР2 в состоянии healthy" "healthy" "$([[ -n "$REDIS_CID" ]] && docker inspect -f '{{.State.Health.Status}}' "$REDIS_CID" 2>/dev/null || echo missing)"
+KR2_PORT="$(docker compose --project-directory /home/devops/kr2 port app 8001 2>/dev/null || echo missing)"
+check "Порт 8001 КР2 опубликован только на 127.0.0.1" "127.0.0.1:8001" "${KR2_PORT}"
+KR2_ENV_PERM="$(stat -c '%a' /home/devops/kr2/.env 2>/dev/null || echo missing)"
+check "Права файла ~/kr2/.env равны 600" "600" "${KR2_ENV_PERM}"
+check "Сертификат kr2.crt действителен не менее 30 дней" "0" "$(openssl x509 -in /etc/ssl/certs/kr2.crt -noout -checkend 2592000 >/dev/null 2>&1; echo $?)"
+check "Ресурс kr2 активирован в /etc/nginx/sites-enabled/" "yes" "$([[ -L /etc/nginx/sites-enabled/kr2 ]] && echo yes || echo no)"
+
 echo "Пройдено: $PASS, не пройдено: $FAIL"
 [[ $FAIL -eq 0 ]] && exit 0 || exit 1
