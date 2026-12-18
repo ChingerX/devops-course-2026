@@ -93,3 +93,24 @@
 - **Именованный том:** `app_db_data` (смонтирован в `/var/lib/postgresql/data`), сохраняет данные при `docker compose down`.
 - **Обратный прокси-сервер:** в `/etc/nginx/sites-available/devops-site` добавлен `location /app/` → `proxy_pass http://127.0.0.1:5000/;` с заголовками `Host`, `X-Real-IP`, `X-Forwarded-For`, `X-Forwarded-Proto`. Статический сайт `/` сохранён.
 - **Снимок состояния:** `05-docker-compose`.
+
+## 10. Ansible
+
+- **Расположение проекта:** каталог `ansible/` в репозитории `devops-course-2026` (внутри WSL `~/devops-course-2026/ansible`, не на `/mnt/c`).
+- **Управляющий узел:** WSL Ubuntu 24.04 (`ansible-core 2.16.3`, `sshpass 1.09`, коллекции `ansible.posix:1.6.2`, `community.docker:4.5.0`, `community.general:9.5.0`).
+- **Управляемый узел:** `devops-vm` (Ubuntu Server 24.04 amd64, Host-only `192.168.56.101`, порт SSH `22`, чистый снимок `01-clean-install`).
+- **Inventory и учётные записи:**
+  - `ansible/inventory/bootstrap.ini` – первичный запуск от `student` по паролю (`--ask-pass --ask-become-pass`);
+  - `ansible/inventory/prod.ini` – последующие неинтерактивные запуски от `devops` по ключу `~/.ssh/devops_vm` (без парольной фразы) с `NOPASSWD:ALL`.
+- **Роли и ответственность:**
+  - `base` – проверка платформы Ubuntu 24.04 amd64, базовые пакеты (`python3-debian`, `python3-requests`), официальный репозиторий и служба Docker Engine;
+  - `ssh` – пользователь `devops`, установка открытого ключа, `/etc/sudoers.d/devops` (`validate: visudo -cf %s`), hardening `/etc/ssh/sshd_config.d/00-ansible-hardening.conf` (`validate: sshd -t -f %s`), UFW (`22/tcp`, `80/tcp`, default deny incoming);
+  - `nginx` – пакет Nginx, reverse proxy `devops-ci-app.conf.j2` на `127.0.0.1:5000`, отключение `default`, два обработчика (`nginx -t` → `reload`);
+  - `app` – добавление `devops` в группу `docker`, загрузка образа по SHA, запуск контейнера с публикацией `127.0.0.1:5000:5000`, ожидание `http://127.0.0.1:5000/health`.
+- **Образ GHCR:** `ghcr.io/chingerx/devops-ci-app` (пакет Public, анонимное чтение).
+- **Полный SHA:** `f532d495a3dcc0d014ebb52124fe0bb7e04bda5f`.
+- **Порт контейнера и проверка:** `127.0.0.1:5000 -> 5000/tcp`, внешний доступ через Nginx `http://192.168.56.101/`, health endpoint `/health`.
+- **Команды запуска (из `ansible/`):**
+  - первичный запуск: `ansible-playbook -i inventory/bootstrap.ini site.yml --ask-pass --ask-become-pass`;
+  - повторный/рабочий запуск: `ansible-playbook site.yml`;
+  - read-only аудит: `ansible-playbook verify.yml`.
